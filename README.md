@@ -14,6 +14,8 @@ Register [InferHub](https://inferhub.dev) as a model provider in Alma, with a li
 - **Practical panel details** — copy buttons for summary values and catalog model IDs, sticky table headers, and the active tab is remembered across sessions.
 - **Efficient by design** — a 60-second in-memory endpoint cache shares responses between the status line and dashboard, and failed endpoints degrade independently rather than blanking the whole view.
 
+Release history: [CHANGELOG.md](CHANGELOG.md).
+
 ## Requirements
 
 - Alma `>= 0.1.0`
