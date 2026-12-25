@@ -64,7 +64,7 @@ export type ProviderRegistration = {
   logout: () => Promise<void>;
   getModels: () => Promise<AlmaModel[]>;
   fetchModels?: () => Promise<AlmaModel[]>;
-  getSDKConfig: () => Promise<{ apiKey?: string; baseURL: string; useResponsesAPI: boolean }>;
+  getSDKConfig: () => Promise<{ apiKey?: string; baseURL: string; useResponsesAPI: boolean; fetch?: typeof fetch }>;
 };
 
 export type PluginContext = {

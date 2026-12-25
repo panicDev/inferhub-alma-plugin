@@ -5,6 +5,23 @@ import type { Keys } from "./keys.ts";
 import type { Disposable, PluginContext, ProviderRegistration } from "./types.ts";
 import { ICON } from "../shared/icon.ts";
 
+const IMAGE_ENDPOINT = /\/images\/(generations|edits)(?:\?|$)/;
+
+/**
+ * Alma's plugin image path calls getSDKConfig().fetch but never sets an Authorization header.
+ * Wrap fetch so image requests carry the key; every other request keeps its own headers.
+ */
+export function authorizedFetch(apiKey: string, baseFetch?: typeof fetch): typeof fetch {
+  return ((input: RequestInfo | URL, init?: RequestInit) => {
+    const send = baseFetch ?? globalThis.fetch;
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (!IMAGE_ENDPOINT.test(url)) return send(input, init);
+    const headers = new Headers(init?.headers);
+    if (!headers.has("authorization")) headers.set("Authorization", `Bearer ${apiKey}`);
+    return send(input, { ...init, headers });
+  }) as typeof fetch;
+}
+
 export function registerProvider(
   context: PluginContext,
   keys: Keys,
@@ -38,11 +55,15 @@ export function registerProvider(
       await catalog.refreshModels();
       return catalog.getCachedModels();
     },
-    getSDKConfig: async () => ({
-      apiKey: await keys.getKey(),
-      baseURL: "https://api.inferhub.dev/v1",
-      useResponsesAPI: false,
-    }),
+    getSDKConfig: async () => {
+      const apiKey = await keys.getKey();
+      return {
+        apiKey,
+        baseURL: "https://api.inferhub.dev/v1",
+        useResponsesAPI: false,
+        ...(apiKey ? { fetch: authorizedFetch(apiKey) } : {}),
+      };
+    },
   };
   return context.providers.register(definition);
 }

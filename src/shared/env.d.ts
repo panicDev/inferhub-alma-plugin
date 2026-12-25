@@ -10,6 +10,7 @@ declare module "bun:test" {
     toContain(value: string): void;
     toHaveLength(length: number): void;
     toBeUndefined(): void;
+    toBeNull(): void;
     toBeGreaterThan(value: number): void;
     toThrow(message?: string): void;
     readonly not: Matchers;
