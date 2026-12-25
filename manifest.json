@@ -1,7 +1,7 @@
 {
   "id": "inferhub-alma",
   "name": "InferHub for Alma",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "InferHub model provider with a live catalog, composer balance line, and usage dashboard panel",
   "author": "ubed",
   "main": "src/main.ts",

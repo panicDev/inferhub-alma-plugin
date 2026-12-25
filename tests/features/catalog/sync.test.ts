@@ -1,10 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { createCatalogSync } from "../../../src/features/catalog/sync.ts";
+import { clearCatalogEntries } from "../../../src/features/catalog/api.ts";
 import { clearUsageCache } from "../../../src/features/usage/usage-api.ts";
 import type { Keys } from "../../../src/plugin/keys.ts";
 import type { PluginContext, PluginUi, SecretStore } from "../../../src/plugin/types.ts";
 
 const originalFetch = globalThis.fetch;
+
+beforeEach(() => {
+  clearCatalogEntries();
+});
 
 function fakeUi(): PluginUi & { notifications: { message: string; type?: string }[] } {
   const notifications: { message: string; type?: string }[] = [];
@@ -123,6 +128,56 @@ describe("createCatalogSync", () => {
     expect(catalog.getCachedModels()).toHaveLength(1);
     catalog.clearModels();
     expect(catalog.getCachedModels()).toHaveLength(0);
+    globalThis.fetch = originalFetch;
+  });
+
+  function imageFetch(counter: { models: number; combos: number }) {
+    return (async (input: any) => {
+      const url = String(input);
+      if (url.includes("/api/combos")) {
+        counter.combos += 1;
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      counter.models += 1;
+      return new Response(
+        JSON.stringify({
+          data: [
+            { id: "img/one", owned_by: "acme", output_modality: "image", pricing: { min_ask_out: 0.01, official_out: 0.02, asks_out: [1] } },
+          ],
+        }),
+        { status: 200 },
+      );
+    }) as any;
+  }
+
+  test("loadImageModels serves the same list from cache on repeat loads", async () => {
+    clearUsageCache();
+    const counter = { models: 0, combos: 0 };
+    globalThis.fetch = imageFetch(counter);
+    const catalog = createCatalogSync(fakeContext(fakeUi()), fakeKeys("ih_test"));
+    const first = await catalog.loadImageModels();
+    const second = await catalog.loadImageModels();
+    expect(first.map((model) => model.id)).toEqual(["img/one"]);
+    expect(second).toBe(first);
+    expect(counter.models).toBe(1);
+    globalThis.fetch = originalFetch;
+  });
+
+  test("invalidate() clears the raw entries and the image-model cache", async () => {
+    clearUsageCache();
+    const counter = { models: 0, combos: 0 };
+    globalThis.fetch = imageFetch(counter);
+    const catalog = createCatalogSync(fakeContext(fakeUi()), fakeKeys("ih_test"));
+    await catalog.loadImageModels();
+    expect(counter.models).toBe(1);
+    catalog.invalidate();
+    // The shared raw snapshot was dropped too, so loadCatalog re-fetches /v1/models.
+    await catalog.loadCatalog();
+    expect(counter.models).toBe(2);
+    // loadImageModels re-fetched its own (image-specific) cache but shares the fresh raw snapshot.
+    await catalog.loadImageModels();
+    expect(counter.models).toBe(2);
+    expect(counter.combos).toBe(1);
     globalThis.fetch = originalFetch;
   });
 });

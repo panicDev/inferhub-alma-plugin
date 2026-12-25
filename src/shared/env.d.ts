@@ -4,6 +4,7 @@ declare const process: { env: Record<string, string | undefined> };
 declare module "bun:test" {
   export function describe(name: string, fn: () => void): void;
   export function test(name: string, fn: () => void | Promise<void>): void;
+  export function beforeEach(fn: () => void | Promise<void>): void;
   export interface Matchers {
     toBe(value: unknown): void;
     toEqual(value: unknown): void;

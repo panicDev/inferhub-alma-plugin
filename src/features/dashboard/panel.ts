@@ -154,11 +154,12 @@ export const PANEL_HTML = `
 </div>
 <script>
   const RANGES = ['today','24h','7d','30d'];
-  const TABS = [['summary','Summary'],['models','Models'],['providers','Providers'],['cache','Cache'],['logs','Logs'],['catalog','Catalog']];
+  const TABS = [['summary','Summary'],['models','Models'],['providers','Providers'],['cache','Cache'],['logs','Logs'],['catalog','Catalog'],['images','Images']];
   const CATALOG_SORTS = [['cheapest','Cheapest'],['in','In $'],['out','Out $'],['context','Context'],['name','Name']];
   const CATALOG_FILTERS = [['all','All'],['discounted','Discounted'],['combos','Combos'],['reasoning','Reasoning']];
   let state = { range: '7d', currency: 'usd', tab: 'summary', catalogSort: 'cheapest', catalogFilter: 'all', data: null };
   let catalogMemo = { data: null, sort: '', filter: '', currency: '', limit: 0, html: '' };
+  let imageMemo = { data: null, html: '' };
   let catalogLimit = 100;
 
   window.ihShowAll = total => { catalogLimit = total; render(); };
@@ -292,6 +293,26 @@ export const PANEL_HTML = `
     return catalogMemo.html;
   }
 
+  function imagesTable(d) {
+    if (imageMemo.data === d.imageRows) return imageMemo.html;
+    const rows = d.imageRows || [];
+    let html;
+    if (!rows.length) {
+      html = '<div class="ih-empty">No image models in this catalog.</div>';
+    } else {
+      const headers = ['Model', '$ / image', 'Official', 'Offers', 'Discount'];
+      const numeric = [false, true, true, true, true];
+      html = '<div class="ih-table-wrap"><table><thead><tr>' + headers.map((h, i) =>
+        '<th class="' + (numeric[i] ? 'num' : '') + '">' + esc(h) + '</th>').join('') +
+        '</tr></thead><tbody>' + rows.map(r => '<tr>' + r.cells.map((c, i) =>
+          '<td class="' + (numeric[i] ? 'num' : '') + '" title="' + esc(c) + '">' + esc(c) +
+          (i === 0 ? copyButton(r.copyId) : '') + '</td>').join('') + '</tr>').join('') +
+        '</tbody></table></div>';
+    }
+    imageMemo = { data: d.imageRows, html };
+    return html;
+  }
+
   function summaryBoard(items) {
     return '<div class="ih-summary">' + items.map((s, i) =>
       '<div class="ih-card' + (i === 0 ? ' featured' : '') + '">' +
@@ -315,6 +336,8 @@ export const PANEL_HTML = `
       if (!(d.summary || []).length) html += '<div class="ih-empty">Connect an InferHub API key to see balance and usage.</div>';
     } else if (state.tab === 'catalog') {
       html += catalogTable(d);
+    } else if (state.tab === 'images') {
+      html += imagesTable(d);
     } else {
       html += table(d.tables && d.tables[state.tab]);
     }

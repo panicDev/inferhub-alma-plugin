@@ -19,6 +19,7 @@ function fakeCatalog(): CatalogSync {
   return {
     invalidate: () => {},
     loadCatalog: async () => [],
+    loadImageModels: async () => [],
     refreshModels: async () => {},
     getCachedModels: () => [],
     clearModels: () => {},

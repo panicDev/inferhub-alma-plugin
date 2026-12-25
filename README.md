@@ -7,11 +7,12 @@ Register [InferHub](https://inferhub.dev) as a model provider in Alma, with a li
 ## Features
 
 - **Model provider** — live catalog from `/v1/models` and `/api/combos`, with alias/combo merging, cheapest ask pricing, shared reasoning levels, and theme-aware InferHub icon.
-- **Composer balance line** — balance, spend for the selected window, and runway projection; updates on a configurable interval.
-- **Usage dashboard** — six tabs (Summary, Models, Providers, Cache, Logs, Catalog) with selectable ranges (`today`, `24h`, `7d`, `30d`) and USD/IDR display.
+- **Composer balance line** — balance and the selected window's spend; cache hit and failure rate live in the tooltip.
+- **Usage dashboard** — seven tabs (Summary, Models, Providers, Cache, Logs, Catalog, Images) with selectable ranges (`today`, `24h`, `7d`, `30d`) and USD/IDR display.
+- **Images tab** — lists image-generation models cheapest-first with the per-image ask price, official price, offer count, and discount; one click copies the fully-qualified model id for use in Alma image generation.
 - **Catalog sorting and filtering** — local `Cheapest`, `In $`, `Out $`, `Context`, `Name` sorting and `All`, `Discounted`, `Combos`, `Reasoning` filters; no extra API requests.
 - **Low-balance warning** — optional threshold notification.
-- **Practical panel details** — copy buttons for summary values and catalog model IDs, sticky table headers, and the active tab is remembered across sessions.
+- **Practical panel details** — copy buttons on catalog and image model rows, a 100-row catalog cap with “Show all”, and the active tab is remembered across sessions.
 - **Efficient by design** — a 60-second in-memory endpoint cache shares responses between the status line and dashboard, and failed endpoints degrade independently rather than blanking the whole view.
 
 Release history: [CHANGELOG.md](CHANGELOG.md).
@@ -61,7 +62,7 @@ Under Settings → Plugins → InferHub:
 - **Runway** is projected from the window's actual `since`/`until` boundaries, with the nominal range length as a fallback.
 - **Partial failures** are reported per endpoint; one failing endpoint leaves the rest of the dashboard intact.
 - **Catalog fallback**: an unusable catalog response never wipes a previously cached model list.
-- **Model names stay clean**: Alma's plugin provider API does not expose a separate price field in the model picker, so the plugin keeps model names free of pricing and shows prices only in the dashboard's Catalog table (USD or IDR).
+- **Model names stay clean**: Alma's plugin provider API does not expose a separate price field in the model picker, so the plugin keeps model names free of pricing and shows chat prices in the Catalog tab (USD or IDR) and image prices in the Images tab (USD per image).
 - **SDK config**: one configuration per provider (`sdkType: "openai-compatible"`, `baseURL: https://api.inferhub.dev/v1`). `contextWindow`, `maxOutputTokens`, and `capabilities.reasoningLevels` come from the catalog; Alma supplies other capabilities automatically.
 
 ## Permissions
