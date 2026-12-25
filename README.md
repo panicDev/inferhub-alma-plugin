@@ -1,5 +1,7 @@
 # InferHub for Alma
 
+[![CI](https://github.com/panicDev/inferhub-alma-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/panicDev/inferhub-alma-plugin/actions/workflows/ci.yml)
+
 Register [InferHub](https://inferhub.dev) as a model provider in Alma, with a live model catalog, a composer balance line, and a usage dashboard panel. Written in TypeScript with zero runtime dependencies.
 
 ## Features
