@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+bun test
+bun build --target node --format esm --external electron --external zod src/main.ts --outfile /tmp/check.mjs
+tsc --noEmit

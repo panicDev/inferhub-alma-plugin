@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Build bundle
+        run: bun build --target node --format esm --external electron --external zod src/main.ts --outfile /tmp/check.mjs
+      - name: Typecheck
+        run: bunx --bun typescript@6.0.3 tsc --noEmit
+      - name: Test
+        run: bun test
