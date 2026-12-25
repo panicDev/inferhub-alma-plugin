@@ -1,6 +1,6 @@
 /** Catalog load cache plus the "enable every model" sync against Alma's local API. */
 
-import { fetchCatalog, type AlmaModel } from "./api.ts";
+import { clearCatalogEntries, fetchCatalog, fetchImageModels, type AlmaModel, type ImageModel } from "./api.ts";
 import { almaApiBase } from "../../shared/host.ts";
 import { clearUsageCache } from "../usage/usage-api.ts";
 import type { Keys } from "../../plugin/keys.ts";
@@ -11,6 +11,7 @@ const CATALOG_TTL_MS = 60_000;
 export type CatalogSync = {
   invalidate(): void;
   loadCatalog(force?: boolean): Promise<AlmaModel[]>;
+  loadImageModels(force?: boolean): Promise<ImageModel[]>;
   refreshModels(force?: boolean): Promise<void>;
   getCachedModels(): AlmaModel[];
   clearModels(): void;
@@ -22,11 +23,16 @@ export function createCatalogSync(context: PluginContext, keys: Keys): CatalogSy
   let cachedModels: AlmaModel[] = [];
   let catalogCache: { key: string; at: number; models: AlmaModel[] } | undefined;
   let catalogInFlight: { key: string; promise: Promise<AlmaModel[]> } | undefined;
+  let imageCache: { key: string; at: number; models: ImageModel[] } | undefined;
+  let imageInFlight: { key: string; promise: Promise<ImageModel[]> } | undefined;
 
   function invalidate(): void {
     clearUsageCache();
+    clearCatalogEntries();
     catalogCache = undefined;
     catalogInFlight = undefined;
+    imageCache = undefined;
+    imageInFlight = undefined;
   }
 
   async function loadCatalog(force = false): Promise<AlmaModel[]> {
@@ -50,6 +56,26 @@ export function createCatalogSync(context: PluginContext, keys: Keys): CatalogSy
       return catalogCache?.models ?? [];
     } finally {
       if (catalogInFlight?.promise === promise) catalogInFlight = undefined;
+    }
+  }
+
+  async function loadImageModels(force = false): Promise<ImageModel[]> {
+    const key = await keys.getKey();
+    if (!key) return [];
+    const fresh = imageCache !== undefined && imageCache.key === key && Date.now() - imageCache.at < CATALOG_TTL_MS;
+    if (!force && fresh) return imageCache!.models;
+    if (!force && imageInFlight?.key === key) return imageInFlight.promise;
+    const promise = fetchImageModels(key);
+    imageInFlight = { key, promise };
+    try {
+      const models = await promise;
+      imageCache = { key, at: Date.now(), models };
+      return models;
+    } catch (error) {
+      log.warn(`InferHub image models refresh failed: ${error instanceof Error ? error.message : String(error)}`);
+      return imageCache?.models ?? [];
+    } finally {
+      if (imageInFlight?.promise === promise) imageInFlight = undefined;
     }
   }
 
@@ -81,6 +107,7 @@ export function createCatalogSync(context: PluginContext, keys: Keys): CatalogSy
   return {
     invalidate,
     loadCatalog,
+    loadImageModels,
     refreshModels: async (force = false) => {
       await loadCatalog(force);
     },

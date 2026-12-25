@@ -1,6 +1,6 @@
 /** Builds the panel payload from InferHub's endpoints, keeping partial failures visible. */
 
-import { fetchCatalog, type AlmaModel } from "../catalog/api.ts";
+import { fetchCatalog, fetchImageModels, type AlmaModel, type ImageModel } from "../catalog/api.ts";
 import {
   formatCount,
   formatIdr,
@@ -38,6 +38,17 @@ export type CatalogRow = {
   discount: number;
 };
 
+/** One image model row: pre-formatted cells plus the numeric keys and the copyable model id. */
+export type ImageRow = {
+  cells: Row;
+  id: string;
+  copyId: string;
+  price: number;
+  officialPrice: number;
+  offers: number;
+  discount: number;
+};
+
 export type Dashboard = {
   range: Range;
   currency: Currency;
@@ -46,6 +57,7 @@ export type Dashboard = {
   notes: string[];
   summary: { label: string; value: string; hint?: string }[];
   catalogRows: CatalogRow[];
+  imageRows: ImageRow[];
   tables: {
     models: { headers: string[]; rows: Row[] };
     providers: { headers: string[]; rows: Row[] };
@@ -88,6 +100,8 @@ export async function buildDashboard(
   range: Range,
   currency: Currency,
   catalogOverride?: AlmaModel[],
+  imageOverride?: ImageModel[],
+  providerKey = "plugin:inferhub-alma:inferhub",
 ): Promise<Dashboard> {
   const errorLines: string[] = [];
   const notes: string[] = [];
@@ -97,7 +111,9 @@ export async function buildDashboard(
 
   let usage: Usage;
   let catalog: AlmaModel[] = [];
+  let imageModels: ImageModel[] = [];
   let catalogError: string | undefined;
+  let imageError: string | undefined;
   let combosError: string | undefined;
   try {
     const catalogPromise = catalogOverride
@@ -108,7 +124,13 @@ export async function buildDashboard(
           catalogError = error instanceof Error ? error.message : String(error);
           return [];
         });
-    [usage, catalog] = await Promise.all([loadUsage({ apiKey, range }), catalogPromise]);
+    const imagePromise = imageOverride
+      ? Promise.resolve(imageOverride)
+      : fetchImageModels(apiKey).catch((error) => {
+          imageError = error instanceof Error ? error.message : String(error);
+          return [];
+        });
+    [usage, catalog, imageModels] = await Promise.all([loadUsage({ apiKey, range }), catalogPromise, imagePromise]);
   } catch (error) {
     return emptyDashboard(range, currency, [error instanceof Error ? error.message : String(error)], []);
   }
@@ -119,6 +141,7 @@ export async function buildDashboard(
   if (!usage.logs.ok) errorLines.push(`Logs: ${usage.logs.error}`);
   if (!usage.rate.ok) errorLines.push(`Top-ups: ${usage.rate.error}`);
   if (catalogError) errorLines.push(`Catalog: ${catalogError}`);
+  if (imageError) errorLines.push(`Images: ${imageError}`);
   if (combosError) errorLines.push(`Catalog combos: ${combosError}`);
 
   const idrPerUsd = usage.rate.ok ? usage.rate.value?.idrPerUsd : undefined;
@@ -249,6 +272,26 @@ export async function buildDashboard(
     discount: model.discount ?? 0,
   }));
 
+  // Image prices are USD per image and never follow the USD/IDR toggle.
+  const pricePerImage = (usd: number) => `$${usd}`;
+  const imageRows: ImageRow[] = [...imageModels]
+    .sort((a, b) => a.price - b.price)
+    .map((model) => ({
+      cells: [
+        model.label,
+        pricePerImage(model.price),
+        model.officialPrice > 0 ? pricePerImage(model.officialPrice) : "-",
+        String(model.offers),
+        model.discount > 0 ? percent(model.discount) : "-",
+      ],
+      id: model.id,
+      copyId: `${providerKey ?? "plugin:inferhub-alma:inferhub"}:${model.id}`,
+      price: model.price,
+      officialPrice: model.officialPrice,
+      offers: model.offers,
+      discount: model.discount,
+    }));
+
   return {
     range,
     currency: effectiveCurrency,
@@ -257,6 +300,7 @@ export async function buildDashboard(
     notes,
     summary,
     catalogRows,
+    imageRows,
     tables: {
       models: { headers: costHeaders, rows: models },
       providers: { headers: costHeaders, rows: providers },
@@ -286,6 +330,7 @@ export function emptyDashboard(
     notes,
     summary: [],
     catalogRows: [],
+    imageRows: [],
     tables: {
       models: { headers: ["Label", "Cost", "Reqs", "In", "Out", "Saved"], rows: [] },
       providers: { headers: ["Label", "Cost", "Reqs", "In", "Out", "Saved"], rows: [] },

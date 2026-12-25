@@ -16,6 +16,7 @@ export type CatalogEntry = {
     min_ask_out?: unknown;
     official_in?: unknown;
     official_out?: unknown;
+    asks_out?: unknown;
   };
 };
 
@@ -36,9 +37,54 @@ export type AlmaModel = {
   discount?: number;
 };
 
+/** One image-generation model, straight from its /v1/models entry (no alias merging). */
+export type ImageModel = {
+  id: string;
+  label: string;
+  provider: string;
+  /** Cheapest live ask, USD per image. */
+  price: number;
+  /** Official list price, USD per image (0 when the entry has none). */
+  officialPrice: number;
+  offers: number;
+  /** 1 - price/officialPrice; 0 when there is no official price. */
+  discount: number;
+};
+
 const DEFAULT_CONTEXT = 128000;
 const DEFAULT_OUTPUT = 16384;
 const TIMEOUT_MS = 15000;
+
+/** Raw /v1/models snapshot is shared by the chat catalog and the image list. */
+const RAW_MODELS_TTL_MS = 60_000;
+let rawModelsCache: { key: string; at: number; entries: CatalogEntry[] } | undefined;
+let rawModelsInFlight: { key: string; promise: Promise<CatalogEntry[]> } | undefined;
+
+/** Forget the cached raw /v1/models entries; used by catalog invalidation (e.g. the Refresh command). */
+export function clearCatalogEntries(): void {
+  rawModelsCache = undefined;
+  rawModelsInFlight = undefined;
+}
+
+async function fetchRawEntries(apiKey: string): Promise<CatalogEntry[]> {
+  const fresh = rawModelsCache !== undefined && rawModelsCache.key === apiKey && Date.now() - rawModelsCache.at < RAW_MODELS_TTL_MS;
+  if (fresh) return rawModelsCache!.entries;
+  if (rawModelsInFlight?.key === apiKey) return rawModelsInFlight.promise;
+  const promise = (async () => {
+    const payload = await getJson(`${INFERENCE_URL}/models`, apiKey);
+    const data = (payload as { data?: unknown })?.data;
+    if (!Array.isArray(data)) throw new Error("/v1/models has no data array");
+    const entries = data as CatalogEntry[];
+    rawModelsCache = { key: apiKey, at: Date.now(), entries };
+    return entries;
+  })();
+  rawModelsInFlight = { key: apiKey, promise };
+  try {
+    return await promise;
+  } finally {
+    if (rawModelsInFlight?.promise === promise) rawModelsInFlight = undefined;
+  }
+}
 
 function smallest(sources: CatalogEntry[], value: (entry: CatalogEntry) => unknown, fallback: number): number {
   const numbers = sources
@@ -151,10 +197,7 @@ async function fetchCombos(apiKey: string): Promise<ComboEntry[]> {
 /** Returns [] when the catalog is unusable; caller keeps its previous cache. */
 export async function fetchCatalog(apiKey?: string, onError?: (message: string) => void): Promise<AlmaModel[]> {
   if (!apiKey) return [];
-  const payload = await getJson(`${INFERENCE_URL}/models`, apiKey);
-  const data = (payload as { data?: unknown })?.data;
-  if (!Array.isArray(data)) throw new Error("/v1/models has no data array");
-  const entries = data as CatalogEntry[];
+  const entries = await fetchRawEntries(apiKey);
   let combos: ComboEntry[] = [];
   try {
     combos = await fetchCombos(apiKey);
@@ -189,5 +232,29 @@ export async function fetchCatalog(apiKey?: string, onError?: (message: string) 
     );
   }
 
+  return models;
+}
+
+/** Priced image-generation entries from the shared raw /v1/models snapshot. No sorting here; the view sorts cheapest-first. */
+export async function fetchImageModels(apiKey?: string): Promise<ImageModel[]> {
+  if (!apiKey) return [];
+  const entries = await fetchRawEntries(apiKey);
+  const models: ImageModel[] = [];
+  for (const entry of entries) {
+    if (entry.output_modality !== "image" || entry.owned_by === "alias") continue;
+    if (typeof entry.id !== "string" || !entry.id) continue;
+    const price = numberOrUndefined(entry.pricing?.min_ask_out);
+    if (price === undefined || price <= 0) continue;
+    const officialPrice = numberOrUndefined(entry.pricing?.official_out) ?? 0;
+    models.push({
+      id: entry.id,
+      label: typeof entry.upstream_label === "string" && entry.upstream_label ? entry.upstream_label : entry.id,
+      provider: typeof entry.owned_by === "string" && entry.owned_by ? entry.owned_by : entry.id.split("/")[0],
+      price,
+      officialPrice,
+      offers: Array.isArray(entry.pricing?.asks_out) ? entry.pricing.asks_out.length : 0,
+      discount: officialPrice > 0 ? 1 - price / officialPrice : 0,
+    });
+  }
   return models;
 }

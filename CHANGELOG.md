@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] — 2026-12-25
+
+### Added
+
+- **Images tab** in the dashboard: lists InferHub image-generation models cheapest-first with the per-image ask price, official price, number of provider offers, and discount. One click copies the fully-qualified model id (`plugin:inferhub-alma:inferhub:<model>`) for use with Alma image generation.
+- The chat catalog and the image list now share one cached `/v1/models` snapshot, so the new tab adds no extra network requests; catalog invalidation (Refresh, key change) clears both.
+
+### Changed
+
+- README refreshed to match the current panel (no sticky headers, copy lives on catalog/image rows) and the simplified status line.
+
 ## [1.0.1] — 2026-12-25
 
 ### Fixed

@@ -7,7 +7,7 @@ import type { Keys } from "../../plugin/keys.ts";
 import type { PanelMessage, PluginContext, PluginPanel } from "../../plugin/types.ts";
 import { ICON, PANEL_HTML } from "./panel.ts";
 
-const TAB_IDS = ["summary", "models", "providers", "cache", "logs", "catalog"];
+const TAB_IDS = ["summary", "models", "providers", "cache", "logs", "catalog", "images"];
 
 export type DashboardDeps = {
   keys: Keys;
@@ -31,8 +31,8 @@ export function createDashboard(context: PluginContext, deps: DashboardDeps): Da
 
   async function pushDashboard(): Promise<void> {
     const key = await deps.keys.getKey();
-    const catalog = await deps.catalog.loadCatalog();
-    const dashboard = await buildDashboard(key, deps.state.range, deps.state.currency, catalog);
+    const [catalog, images] = await Promise.all([deps.catalog.loadCatalog(), deps.catalog.loadImageModels()]);
+    const dashboard = await buildDashboard(key, deps.state.range, deps.state.currency, catalog, images, `plugin:${context.id}:inferhub`);
     panel.postMessage({ type: "data", dashboard, tab: deps.state.tab });
   }
 

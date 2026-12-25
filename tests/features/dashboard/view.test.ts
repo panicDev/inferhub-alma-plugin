@@ -1,6 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { clearUsageCache } from "../../../src/features/usage/usage-api.ts";
+import { clearCatalogEntries } from "../../../src/features/catalog/api.ts";
 import { buildDashboard, emptyDashboard } from "../../../src/features/dashboard/view.ts";
+
+beforeEach(() => {
+  clearCatalogEntries();
+});
 
 const payloads: Record<string, unknown> = {
   "/v1/models": {
@@ -11,6 +16,19 @@ const payloads: Record<string, unknown> = {
         input_token_limit: 272000,
         max_output_tokens: 128000,
         reasoning_levels: ["low", "high"],
+      },
+      {
+        id: "img/pricey",
+        owned_by: "acme",
+        output_modality: "image",
+        pricing: { min_ask_out: 0.02, official_out: 0.05, asks_out: [1, 2] },
+      },
+      {
+        id: "img/cheap",
+        owned_by: "beta",
+        upstream_label: "Cheap Image",
+        output_modality: "image",
+        pricing: { min_ask_out: 0.005, official_out: 0.01, asks_out: [1] },
       },
     ],
   },
@@ -131,7 +149,7 @@ describe("buildDashboard", () => {
       capabilities: { reasoningLevels: [] },
       pricing: { input: 0.1, output: 0.2 },
     }];
-    const d = await buildDashboard("test-key", "7d", "usd", override);
+    const d = await buildDashboard("test-key", "7d", "usd", override, []);
     expect(d.catalogRows[0].id).toBe("injected/model");
     expect(urls.some((url) => url.includes("/v1/models") || url.includes("/api/combos"))).toBe(false);
     globalThis.fetch = originalFetch;
@@ -189,5 +207,36 @@ describe("buildDashboard", () => {
     expect(d.errorLines).toEqual(["oops"]);
     expect(d.notes).toEqual(["note"]);
     expect(d.summary).toHaveLength(0);
+    expect(d.imageRows).toHaveLength(0);
+  });
+
+  test("lists image models cheapest-first with formatted cells and qualified copy ids", async () => {
+    clearUsageCache();
+    globalThis.fetch = mockFetch();
+    const d = await buildDashboard("test-key", "7d", "usd");
+    expect(d.imageRows.map((r) => r.id)).toEqual(["img/cheap", "img/pricey"]);
+    expect(d.imageRows.map((r) => r.price)).toEqual([0.005, 0.02]);
+    expect(d.imageRows[0].cells).toEqual(["Cheap Image", "$0.005", "$0.01", "1", "50%"]);
+    expect(d.imageRows[1].cells).toEqual(["img/pricey", "$0.02", "$0.05", "2", "60%"]);
+    expect(d.imageRows[0].copyId).toBe("plugin:inferhub-alma:inferhub:img/cheap");
+    expect(d.imageRows[1].copyId).toBe("plugin:inferhub-alma:inferhub:img/pricey");
+    // Image-only models still never appear in the chat catalog.
+    expect(d.catalogRows.map((r) => r.id)).not.toContain("img/cheap");
+    globalThis.fetch = originalFetch;
+  });
+
+  test("keeps image prices in USD regardless of the currency toggle", async () => {
+    clearUsageCache();
+    globalThis.fetch = mockFetch();
+    const usd = await buildDashboard("test-key", "7d", "usd");
+    const idr = await buildDashboard("test-key", "7d", "idr");
+    expect(idr.imageRows.map((r) => r.cells[1])).toEqual(usd.imageRows.map((r) => r.cells[1]));
+    expect(usd.imageRows[0].cells[1]).toBe("$0.005");
+    expect(idr.imageRows[0].cells[1]).toBe("$0.005");
+    expect(idr.currency).toBe("idr");
+    // The chat catalog still converts, so the two caches are not coupled.
+    expect(usd.catalogRows[0].cells[1]).toBe("$0.0002");
+    expect(idr.catalogRows[0].cells[1]).toBe("Rp4");
+    globalThis.fetch = originalFetch;
   });
 });
